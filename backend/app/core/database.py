@@ -15,7 +15,7 @@ try:
 except Exception:
     # Graceful fallback to SQLite when PostgreSQL/asyncpg driver is not installed
     engine = create_async_engine(
-        "sqlite+aiosqlite:///./examflow.db",
+        "sqlite+aiosqlite:///./Online Exam Proctoring Result Engine.db",
         echo=settings.ENVIRONMENT == "development",
         future=True
     )

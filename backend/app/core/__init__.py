@@ -1,1 +1,1 @@
-"""ExamFlow Core Module."""
+"""Online Exam Proctoring Result Engine Core Module."""

@@ -1,4 +1,4 @@
-# EXAMFLOW BACKEND DEPLOYMENT GUIDE (Google Cloud Run & Docker)
+# Online Exam Proctoring Result Engine BACKEND DEPLOYMENT GUIDE (Google Cloud Run & Docker)
 
 ## 1. Local Development Setup
 ```bash
@@ -21,15 +21,15 @@ This starts PostgreSQL 16 on port 5432, FastAPI Backend on port 8080, and proxie
 ## 3. Google Cloud Run Deployment
 Deploy container to Cloud Run connected to Cloud SQL:
 ```bash
-gcloud builds submit --tag gcr.io/$PROJECT_ID/examflow-backend ./backend
+gcloud builds submit --tag gcr.io/$PROJECT_ID/ai-056-ps-072-backend ./backend
 
-gcloud run deploy examflow-backend \
-    --image gcr.io/$PROJECT_ID/examflow-backend \
+gcloud run deploy ai-056-ps-072-backend \
+    --image gcr.io/$PROJECT_ID/ai-056-ps-072-backend \
     --platform managed \
     --region us-central1 \
     --allow-unauthenticated \
-    --set-env-vars ENVIRONMENT=production,DATABASE_URL="postgresql+asyncpg://examuser:PASSWORD@/examflow?host=/cloudsql/$PROJECT_ID:us-central1:examflow-db" \
-    --add-cloudsql-instances $PROJECT_ID:us-central1:examflow-db
+    --set-env-vars ENVIRONMENT=production,DATABASE_URL="postgresql+asyncpg://examuser:PASSWORD@/ps072_engine?host=/cloudsql/$PROJECT_ID:us-central1:ps072_engine-db" \
+    --add-cloudsql-instances $PROJECT_ID:us-central1:ps072_engine-db
 ```
 
 ## 4. Database Migrations
@@ -43,7 +43,7 @@ alembic upgrade head
 ```json
 {
   "status": "healthy",
-  "service": "EXAMFLOW Backend",
+  "service": "Online Exam Proctoring Result Engine Backend",
   "version": "1.0.0"
 }
 ```

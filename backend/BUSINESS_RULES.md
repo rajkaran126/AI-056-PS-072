@@ -1,4 +1,4 @@
-# EXAMFLOW OFFICIAL BUSINESS RULE REGISTER
+# Online Exam Proctoring Result Engine — Official Business Rule Register
 **Project:** AI-056  
 **Problem Statement:** PS-072 – Online Exam Proctoring Result Engine with Negative Marking, Sectional Cut-offs and Shift Normalisation.  
 **Role:** Senior Backend Architect & Examination-System Engineer (Team Member 2)
@@ -41,7 +41,8 @@
 
 ### Rule 6 – Normalisation Formula & Pooling
 - **Description:**
-  $$S_{nij} = \left(rac{S_{ij} - M_j}{SD_j}ight) 	imes SD_g + M_g$$
+  $$S_{nij} = \left(rac{S_{ij} - M_j}{SD_j}
+ight) 	imes SD_g + M_g$$
   Shifts with fewer than 100 candidates (< 100) are pooled with adjacent shifts.
 - **Implementation:** `app/engines/normalisation.py::normalise_examination_scores`
 - **Boundary Verification:** `tests/test_boundary_cases.py::test_case_13_shift_exactly_100_candidates`, `test_case_14_shift_with_99_candidates`

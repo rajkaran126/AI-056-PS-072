@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Exam Proctoring Result Engine</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <h1>Online Exam Proctoring Result Engine</h1>
+      <nav class="main-nav" aria-label="Navigation">
+        <a href="#section-inputs">Input Files</a>
+        <a href="#section-process">Exam Processing</a>
+        <a href="#section-results">Candidate Results</a>
+        <a href="#section-merit">Merit List</a>
+        <a href="#section-cutoffs">Category Cut-offs</a>
+        <a href="#section-reeval">Re-evaluation</a>
+        <a href="#section-export">Export Results</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="section-inputs" class="panel">
+      <h2>1. Input Files</h2>
+      <div class="grid-2">
+        <div class="field-group">
+          <label for="unifiedFile">Unified JSON</label>
+          <input type="file" id="unifiedFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="examStructureFile">Examination Structure (.json)</label>
+          <input type="file" id="examStructureFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="answerKeysFile">Answer Keys &amp; Challenges (.json)</label>
+          <input type="file" id="answerKeysFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="responsesFile">Candidate Responses (.json)</label>
+          <input type="file" id="responsesFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="shiftsFile">Candidates &amp; Shifts (.json)</label>
+          <input type="file" id="shiftsFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="proctoringFile">Proctoring Records (.json)</label>
+          <input type="file" id="proctoringFile" accept=".json" />
+        </div>
+        <div class="field-group">
+          <label for="commandFile">Command / Vacancies (.json)</label>
+          <input type="file" id="commandFile" accept=".json" />
+        </div>
+      </div>
+      <div class="actions-row">
+        <button type="button" id="btnLoadSample" class="btn btn-secondary">Load Sample Dataset</button>
+        <span id="inputSummary" class="status-note">No dataset loaded.</span>
+      </div>
+    </section>
+
+    <section id="section-process" class="panel">
+      <h2>2. Exam Processing</h2>
+      <div class="actions-row">
+        <button type="button" id="btnProcessExam" class="btn btn-primary">Run Evaluation Pipeline</button>
+        <span id="processStatus" class="status-badge status-idle">IDLE</span>
+      </div>
+      <div id="processMessage" class="message-box hidden" role="status"></div>
+
+      <div id="shiftStatsContainer" hidden>
+        <h3>Shift Statistics</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Shift</th>
+                <th>Name</th>
+                <th>Count</th>
+                <th>Pooled</th>
+                <th>Mean</th>
+                <th>Std Dev</th>
+                <th>Min</th>
+                <th>Max</th>
+              </tr>
+            </thead>
+            <tbody id="shiftStatsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="section-results" class="panel">
+      <h2>3. Candidate Results</h2>
+      <div class="toolbar">
+        <input type="search" id="searchResults" placeholder="Search Candidate ID or Roll No..." aria-label="Search results" />
+        <select id="filterQualStatus" aria-label="Filter status">
+          <option value="">All Statuses</option>
+          <option value="QUALIFIED">QUALIFIED</option>
+          <option value="NOT_QUALIFIED">NOT_QUALIFIED</option>
+          <option value="DISQUALIFIED">DISQUALIFIED</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Candidate ID</th>
+              <th>Roll No</th>
+              <th>Raw Score</th>
+              <th>Penalty</th>
+              <th>After Penalty</th>
+              <th>Normalised</th>
+              <th>Status</th>
+              <th>Reasons</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr><td colspan="8" class="empty-cell">No results yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-merit" class="panel">
+      <h2>4. Merit List</h2>
+      <div class="toolbar">
+        <select id="filterMeritCategory" aria-label="Filter category">
+          <option value="">All Categories</option>
+          <option value="GEN">GEN</option>
+          <option value="GENERAL">GENERAL</option>
+          <option value="OBC">OBC</option>
+          <option value="SC">SC</option>
+          <option value="ST">ST</option>
+          <option value="EWS">EWS</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Cat. Rank</th>
+              <th>Candidate ID</th>
+              <th>Name</th>
+              <th>Roll No</th>
+              <th>Category</th>
+              <th>Raw</th>
+              <th>Normalised</th>
+              <th>Allocation</th>
+              <th>Selected</th>
+              <th>Tie</th>
+            </tr>
+          </thead>
+          <tbody id="meritBody">
+            <tr><td colspan="11" class="empty-cell">No merit list yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-cutoffs" class="panel">
+      <h2>5. Category Cut-offs</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Cut-off (Normalised)</th>
+            </tr>
+          </thead>
+          <tbody id="cutoffsBody">
+            <tr><td colspan="2" class="empty-cell">No cut-offs yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-reeval" class="panel">
+      <h2>6. Re-evaluation</h2>
+      <form id="reevalForm" class="inline-form">
+        <div class="field-group">
+          <label for="reevalCandidateId">Candidate ID</label>
+          <input type="text" id="reevalCandidateId" placeholder="e.g., c-102" required />
+        </div>
+        <div class="field-group">
+          <label for="reevalReason">Reason</label>
+          <input type="text" id="reevalReason" value="Response verification" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Process Re-evaluation</button>
+      </form>
+      <div id="reevalMessage" class="message-box hidden" role="status"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Candidate ID</th>
+              <th>Original</th>
+              <th>Revised</th>
+              <th>Changed</th>
+              <th>Version</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="reevalHistoryBody">
+            <tr><td colspan="6" class="empty-cell">No re-evaluations yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-export" class="panel">
+      <h2>7. Export Results</h2>
+      <div class="actions-row">
+        <button type="button" id="btnExportJson" class="btn btn-secondary" disabled>Results (.json)</button>
+        <button type="button" id="btnExportCsv" class="btn btn-secondary" disabled>Results (.csv)</button>
+        <button type="button" id="btnExportMeritCsv" class="btn btn-secondary" disabled>Merit List (.csv)</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

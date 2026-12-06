@@ -1,11 +1,22 @@
 """Shift Normalisation Engine (Rule 6, Rule 7, Rule 12)."""
 import math
 from dataclasses import dataclass
-from decimal import Decimal, getcontext
+from decimal import Decimal, ROUND_CEILING, getcontext
 from app.engines.exceptions import NormalisationGuardError
 
 # Rule 12: Maintain high precision for normalisation calculations
 getcontext().prec = 28
+
+
+def calculate_top_percentile_count(
+    total_candidates: int,
+    percentile: Decimal = Decimal('0.1'),
+) -> int:
+    """Computes ceiling count for top-percentile selection (e.g. top 0.1% of 1500 -> 2)."""
+    if total_candidates <= 0:
+        return 0
+    exact = (Decimal(total_candidates) * percentile) / Decimal('100')
+    return int(exact.to_integral_value(rounding=ROUND_CEILING))
 
 
 @dataclass

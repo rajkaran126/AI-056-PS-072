@@ -85,46 +85,47 @@ def generate_merit_list_entries(
 
     category_vacancies = category_vacancies or {}
 
-    # Filter to qualified candidates only for selection
+    # Separate qualified candidates for merit ranking & vacancy allocation
+    qualified_records = [r for r in records if r.qualified]
+    unqualified_records = [r for r in records if not r.qualified]
+
     # Sort deterministically
-    sorted_records = sorted(records, key=cmp_to_key(compare_merit_records))
+    sorted_qualified = sorted(qualified_records, key=cmp_to_key(compare_merit_records))
+    sorted_unqualified = sorted(unqualified_records, key=cmp_to_key(compare_merit_records))
 
     entries: list[RankedMeritEntry] = []
     category_counters: dict[str, int] = {}
-    
-    # Track GEN cutoff (threshold of the last candidate selected under GEN quota)
+    gen_filled = 0
     gen_quota = category_vacancies.get("GEN", vacancies)
-    gen_threshold_score: Optional[Decimal] = None
 
     current_rank = 1
-    i = 0
-    while i < len(sorted_records):
-        rec = sorted_records[i]
-        
-        # Check if tie exists with next candidate
+    for i, rec in enumerate(sorted_qualified):
+        # Check if tie exists with adjacent candidate
         is_tied = False
-        if i + 1 < len(sorted_records) and compare_merit_records(rec, sorted_records[i+1]) == 0:
+        if i + 1 < len(sorted_qualified) and compare_merit_records(rec, sorted_qualified[i + 1]) == 0:
             is_tied = True
-        elif i > 0 and compare_merit_records(rec, sorted_records[i-1]) == 0:
+        elif i > 0 and compare_merit_records(rec, sorted_qualified[i - 1]) == 0:
             is_tied = True
 
-        # Category rank
-        cat_rank = category_counters.get(rec.category, 0) + 1
-        category_counters[rec.category] = cat_rank
-
-        # Selection logic (Rule 10)
-        # SC/ST/OBC scoring above GEN threshold allocated to GEN quota
+        # Selection logic (Rule 10):
+        # Reserved-category candidates scoring at or above GEN cut-off are allocated
+        # against the GEN quota and do NOT consume reserved category vacancies.
         allocated_gen = False
         selected = False
+        cat_rank: Optional[int] = None
 
-        if current_rank <= gen_quota:
+        if gen_filled < gen_quota:
             selected = True
             allocated_gen = True
-            gen_threshold_score = rec.normalised_score
+            gen_filled += 1
         else:
-            cat_vac = category_vacancies.get(rec.category, 0)
-            if cat_rank <= cat_vac:
-                selected = True
+            cat_key = "GEN" if rec.category in ("GEN", "GENERAL") else rec.category
+            if cat_key != "GEN":
+                cat_rank = category_counters.get(cat_key, 0) + 1
+                category_counters[cat_key] = cat_rank
+                cat_vac = category_vacancies.get(cat_key, 0)
+                if cat_rank <= cat_vac:
+                    selected = True
 
         entries.append(RankedMeritEntry(
             rank=current_rank,
@@ -136,13 +137,41 @@ def generate_merit_list_entries(
             shift_name=rec.shift_name,
             total_marks=rec.raw_score,
             normalised_score=rec.normalised_score,
-            qualification_status="QUALIFIED" if rec.qualified else "NOT_QUALIFIED",
+            qualification_status="QUALIFIED",
             is_selected=selected,
             tie_unresolved=is_tied,
             allocated_under_gen=allocated_gen
         ))
-
         current_rank += 1
-        i += 1
+
+    for rec in sorted_unqualified:
+        entries.append(RankedMeritEntry(
+            rank=current_rank,
+            category_rank=None,
+            candidate_id=rec.candidate_id,
+            name=rec.name,
+            roll_number=rec.roll_number,
+            category=rec.category,
+            shift_name=rec.shift_name,
+            total_marks=rec.raw_score,
+            normalised_score=rec.normalised_score,
+            qualification_status="NOT_QUALIFIED",
+            is_selected=False,
+            tie_unresolved=False,
+            allocated_under_gen=False
+        ))
+        current_rank += 1
 
     return entries
+
+
+def compute_category_cutoffs(entries: list[RankedMeritEntry]) -> dict[str, Decimal]:
+    """Computes category-wise cut-off (lowest normalised score of selected candidates per category)."""
+    cutoffs: dict[str, Decimal] = {}
+    for entry in entries:
+        if not entry.is_selected:
+            continue
+        cat_key = "GEN" if entry.allocated_under_gen or entry.category in ("GEN", "GENERAL") else entry.category
+        if cat_key not in cutoffs or entry.normalised_score < cutoffs[cat_key]:
+            cutoffs[cat_key] = entry.normalised_score
+    return cutoffs

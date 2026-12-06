@@ -1,4 +1,4 @@
-"""Common Enumerations for ExamFlow."""
+"""Common Enumerations for Online Exam Proctoring Result Engine."""
 import enum
 
 
