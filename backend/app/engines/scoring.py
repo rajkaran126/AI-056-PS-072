@@ -1,17 +1,30 @@
-"""Deterministic Scoring Engine (Rule 1, Rule 2, Rule 4, Rule 12)."""
+"""Deterministic Scoring Engine (BR-01, BR-02, BR-04, BR-12).
+
+Implements the PS-072 scoring rules exactly as specified:
+
+- BR-01: correct = the question's configured marks (1 or 2); wrong = deducts a
+  fraction of that question's marks (1/3 by default, 1/4 in sections flagged
+  ``negative_marking_quarter``); NOT_ATTEMPTED = 0; a MARKED_FOR_REVIEW
+  response with an option chosen is scored as attempted; a multi-correct-option
+  question (more than one correct option in the key) earns full marks only for
+  an exact set match and 0 otherwise, with **no negative marking**.
+- BR-02: a dropped question is removed from the paper; every candidate
+  receives full marks for it **only if they attempted it** (any option
+  chosen), else 0; the section maximum is unchanged. A key change simply
+  substitutes the corrected answer key before scoring (handled by the caller
+  supplying the post-challenge ``answer_keys`` mapping).
+- BR-04: a response recorded after the section's time window closed
+  (``is_late``) is treated as NOT_ATTEMPTED. A section with zero attempted
+  questions is flagged SECTION_SKIPPED.
+"""
 from dataclasses import dataclass, field
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Optional
-from app.engines.enums import ResponseStatus, DroppedQuestionScoringRule
+from app.engines.enums import ResponseStatus
 from app.engines.exceptions import ScoringError
 
-DECISION_LOG = [
-    {
-        "id": "DL-006",
-        "rule": "Rule 1 - Multiple Correct Options",
-        "description": "Candidate must select all correct options to be awarded full marks. Partial credit is not awarded unless explicitly configured."
-    }
-]
+DEFAULT_NEGATIVE_DENOMINATOR = Decimal("3")   # 1/3 negative marking by default
+QUARTER_NEGATIVE_DENOMINATOR = Decimal("4")   # 1/4 in sections flagged as such
 
 
 @dataclass
@@ -24,9 +37,7 @@ class SectionScoreResult:
     wrong_count: int
     not_attempted_count: int
     raw_section_score: Decimal
-    cut_off_applied: Decimal
-    qualified: bool
-    disqualification_reason: Optional[str] = None
+    section_skipped: bool = False
 
 
 @dataclass
@@ -48,52 +59,54 @@ def evaluate_question(
     is_late: bool,
     correct_options: list[str],
     marks_per_correct: Decimal,
-    negative_marks_per_wrong: Decimal,
-    dropped_rule: Optional[str] = None,
+    negative_denominator: Decimal,
+    is_dropped: bool,
 ) -> tuple[Decimal, str]:
     """
     Evaluates a single question response according to PS-072 rules.
-    Returns: (marks_awarded, evaluation_code: 'CORRECT' | 'WRONG' | 'NOT_ATTEMPTED' | 'DROPPED')
+    Returns: (marks_awarded, evaluation_code)
+    evaluation_code in {'CORRECT', 'WRONG', 'WRONG_NO_PENALTY', 'NOT_ATTEMPTED', 'DROPPED_FULL', 'DROPPED_ZERO'}
     """
-    # Rule 4: Late section responses become not attempted and receive no penalty
+    # BR-04: a response recorded after the section's time window closed is NOT_ATTEMPTED.
     if is_late:
-        return Decimal('0.00'), 'NOT_ATTEMPTED'
+        return Decimal("0.00"), "NOT_ATTEMPTED"
 
-    # Rule 2: Dropped question handling
-    if dropped_rule:
-        if dropped_rule == DroppedQuestionScoringRule.AWARD_ALL.value:
-            return marks_per_correct, 'DROPPED'
-        elif dropped_rule == DroppedQuestionScoringRule.AWARD_NONE.value:
-            return Decimal('0.00'), 'DROPPED'
-        elif dropped_rule == DroppedQuestionScoringRule.AWARD_CORRECT_ONLY.value:
-            # Fall through to standard scoring
-            pass
+    has_option = bool(selected_option) and str(selected_option).strip() != ""
 
-    # Rule 6 / Section 6: A marked-for-review response without a selected option must not be treated as a valid answer
-    if response_status == ResponseStatus.MARKED_FOR_REVIEW.value and not selected_option:
-        return Decimal('0.00'), 'NOT_ATTEMPTED'
+    # Not attempted: no option chosen (covers NOT_ATTEMPTED status, and a
+    # MARKED_FOR_REVIEW response left without a selected option).
+    if response_status == ResponseStatus.NOT_ATTEMPTED.value or not has_option:
+        if is_dropped:
+            return Decimal("0.00"), "DROPPED_ZERO"
+        return Decimal("0.00"), "NOT_ATTEMPTED"
 
-    # Not attempted questions receive no negative penalty
-    if response_status == ResponseStatus.NOT_ATTEMPTED.value or not selected_option:
-        return Decimal('0.00'), 'NOT_ATTEMPTED'
+    # BR-02: dropped question — full marks if attempted (any option chosen),
+    # regardless of whether the chosen option matches the (removed) key.
+    if is_dropped:
+        return marks_per_correct, "DROPPED_FULL"
 
-    # Parse candidate chosen options (support comma-separated for multi-correct)
-    chosen_set = {opt.strip().upper() for opt in selected_option.split(',') if opt.strip()}
+    chosen_set = {opt.strip().upper() for opt in selected_option.split(",") if opt.strip()}
     correct_set = {opt.strip().upper() for opt in correct_options if opt.strip()}
+    is_multi_correct = len(correct_set) > 1
 
     if chosen_set == correct_set:
-        return marks_per_correct, 'CORRECT'
-    else:
-        # Penalty for wrong answer (Rule 1)
-        return -abs(negative_marks_per_wrong), 'WRONG'
+        return marks_per_correct, "CORRECT"
+
+    # BR-01: a multi-correct-option question earns 0 (no negative) on a
+    # non-exact match; single-correct questions take the fractional penalty.
+    if is_multi_correct:
+        return Decimal("0.00"), "WRONG_NO_PENALTY"
+
+    negative_marks = marks_per_correct / negative_denominator
+    return -negative_marks, "WRONG"
 
 
 def score_candidate_responses(
     candidate_id: str,
     responses: list[dict],
     sections_config: list[dict],
-    answer_keys: dict[str, list[str]], # key: question_id -> correct_options
-    dropped_questions: dict[str, str], # key: question_id -> scoring_rule
+    answer_keys: dict[str, list[str]],   # question_id -> correct_options (post-challenge key)
+    dropped_questions: set,              # set of question_ids removed after challenge
 ) -> CandidateRawScoreResult:
     """
     Computes deterministic section and raw scores for a candidate.
@@ -108,9 +121,9 @@ def score_candidate_responses(
     total_attempted = 0
     total_correct = 0
     total_wrong = 0
-    total_positive = Decimal('0.0000')
-    total_negative = Decimal('0.0000')
-    
+    total_positive = Decimal("0.0000")
+    total_negative = Decimal("0.0000")
+
     section_results: list[SectionScoreResult] = []
 
     for sec in sections_config:
@@ -118,49 +131,47 @@ def score_candidate_responses(
         sec_name = sec.get("name", f"Section {sec_id}")
         q_count = sec.get("question_count", 0)
         total_exam_questions += q_count
-        
-        marks_correct = Decimal(str(sec.get("marks_per_correct", "1.00")))
-        marks_wrong = Decimal(str(sec.get("negative_marks_per_wrong", "0.25")))
-        raw_cut_off = Decimal(str(sec.get("cut_off_raw", "0.00")))
+
+        marks_correct = Decimal(str(sec.get("marks_per_correct", "1")))
+        negative_denominator = (
+            QUARTER_NEGATIVE_DENOMINATOR
+            if sec.get("negative_marking_quarter", False)
+            else DEFAULT_NEGATIVE_DENOMINATOR
+        )
 
         sec_responses = responses_by_section.get(sec_id, [])
         sec_correct = 0
         sec_wrong = 0
         sec_not_att = 0
-        sec_raw_score = Decimal('0.0000')
+        sec_raw_score = Decimal("0.0000")
 
-        # Rule 4: If an entire section was skipped / zero responses, it's treated as skipped
         for resp in sec_responses:
             qid = str(resp["question_id"])
             correct_opts = answer_keys.get(qid, [])
-            dropped_rule = dropped_questions.get(qid)
-            
+            is_dropped = qid in dropped_questions
+
             score_delta, eval_code = evaluate_question(
                 response_status=resp.get("status", ResponseStatus.NOT_ATTEMPTED.value),
                 selected_option=resp.get("selected_option"),
                 is_late=resp.get("is_late", False),
                 correct_options=correct_opts,
                 marks_per_correct=marks_correct,
-                negative_marks_per_wrong=marks_wrong,
-                dropped_rule=dropped_rule
+                negative_denominator=negative_denominator,
+                is_dropped=is_dropped,
             )
 
-            if eval_code == 'CORRECT':
+            if eval_code in ("CORRECT", "DROPPED_FULL"):
                 sec_correct += 1
                 total_positive += score_delta
                 sec_raw_score += score_delta
-            elif eval_code == 'WRONG':
+            elif eval_code == "WRONG":
                 sec_wrong += 1
                 total_negative += abs(score_delta)
                 sec_raw_score += score_delta
-            elif eval_code == 'DROPPED':
-                if score_delta > 0:
-                    sec_correct += 1
-                    total_positive += score_delta
-                    sec_raw_score += score_delta
-                else:
-                    sec_not_att += 1
-            else: # NOT_ATTEMPTED
+            elif eval_code == "WRONG_NO_PENALTY":
+                sec_wrong += 1
+                sec_raw_score += score_delta  # zero, BR-01 multi-correct exception
+            else:  # NOT_ATTEMPTED / DROPPED_ZERO
                 sec_not_att += 1
 
         sec_attempted = sec_correct + sec_wrong
@@ -172,6 +183,10 @@ def score_candidate_responses(
         unrecorded_q = max(0, q_count - len(sec_responses))
         sec_not_att += unrecorded_q
 
+        # BR-04: a section with zero attempted questions is SECTION_SKIPPED
+        # and automatically fails its cut-off.
+        section_skipped = sec_attempted == 0 and q_count > 0
+
         section_results.append(SectionScoreResult(
             section_id=sec_id,
             section_name=sec_name,
@@ -181,8 +196,7 @@ def score_candidate_responses(
             wrong_count=sec_wrong,
             not_attempted_count=sec_not_att,
             raw_section_score=sec_raw_score,
-            cut_off_applied=raw_cut_off,
-            qualified=sec_raw_score >= raw_cut_off
+            section_skipped=section_skipped,
         ))
 
     overall_raw = total_positive - total_negative
@@ -196,5 +210,5 @@ def score_candidate_responses(
         total_positive_marks=total_positive,
         total_negative_marks=total_negative,
         raw_score=overall_raw,
-        section_results=section_results
+        section_results=section_results,
     )

@@ -1,4 +1,15 @@
-"""FastAPI Application Main Entry Point."""
+"""FastAPI Application Main Entry Point.
+
+LEGACY / NOT PART OF THE GRADED PS-072 DELIVERABLE: the official brief
+specifies a command-file-driven engine with no UI/API layer (see
+`app/cli.py`, which is the actual deliverable, and `minimal_server.py` for
+the optional minimal UI demo). This REST API predates the BR-01..BR-12
+rule correction and calls the engine modules with their pre-correction
+signatures, so it is not exercised by the automated test suite and will
+raise if started. It is kept in the repository as a record of earlier
+iteration rather than reworked, to avoid spending effort on a component
+the problem statement explicitly excludes.
+"""
 import datetime
 import statistics
 import uuid

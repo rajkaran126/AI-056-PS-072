@@ -1,4 +1,4 @@
-"""Merit List and Tie-Breaking Engine (Rule 9, Rule 10, Rule 12)."""
+"""Merit List, Tie-Breaking and Category Cut-off Engine (BR-09, BR-10, BR-12)."""
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -15,8 +15,8 @@ class CandidateMeritRecord:
     date_of_birth: str  # YYYY-MM-DD
     raw_score: Decimal
     normalised_score: Decimal
-    relevant_sectional_score: Decimal # first section by ordering
-    wrong_count: int
+    tie_breaker_section_score: Decimal  # the exam's TIE_BREAKER_1-flagged section's raw score
+    wrong_count: int                    # incorrect answers, overall (BR-09)
     qualified: bool
 
 
@@ -41,55 +41,47 @@ def compare_merit_records(c1: CandidateMeritRecord, c2: CandidateMeritRecord) ->
     """
     Rule 9 – Merit list ordering tie-breaker:
     1. Higher normalised score (descending)
-    2. Higher relevant sectional score (descending)
-    3. Fewer incorrect answers (ascending)
+    2. Higher TIE_BREAKER_1-flagged section score (descending)
+    3. Fewer incorrect answers overall (ascending)
     4. Older date of birth (ascending - older person has earlier date)
     5. Alphabetical name (ascending)
-    Returns: -1 if c1 > c2 (c1 ranks better), 1 if c2 > c1, 0 if full tie
+    Returns: -1 if c1 ranks better, 1 if c2 ranks better, 0 if a full tie.
     """
-    # 1. Higher normalised score
     if c1.normalised_score != c2.normalised_score:
         return -1 if c1.normalised_score > c2.normalised_score else 1
 
-    # 2. Higher relevant sectional score
-    if c1.relevant_sectional_score != c2.relevant_sectional_score:
-        return -1 if c1.relevant_sectional_score > c2.relevant_sectional_score else 1
+    if c1.tie_breaker_section_score != c2.tie_breaker_section_score:
+        return -1 if c1.tie_breaker_section_score > c2.tie_breaker_section_score else 1
 
-    # 3. Fewer incorrect answers
     if c1.wrong_count != c2.wrong_count:
         return -1 if c1.wrong_count < c2.wrong_count else 1
 
-    # 4. Older date of birth (earlier YYYY-MM-DD is older)
     if c1.date_of_birth != c2.date_of_birth:
         return -1 if c1.date_of_birth < c2.date_of_birth else 1
 
-    # 5. Alphabetical name
     if c1.name.lower() != c2.name.lower():
         return -1 if c1.name.lower() < c2.name.lower() else 1
 
-    # Exact full tie
     return 0
 
 
 def generate_merit_list_entries(
     records: list[CandidateMeritRecord],
     vacancies: int = 100,
-    category_vacancies: dict[str, int] = None
+    category_vacancies: dict[str, int] = None,
 ) -> list[RankedMeritEntry]:
     """
-    Generates deterministic rankings applying all tie-breakers,
-    handles unresolved ties gracefully, and allocates reserved category
-    candidates scoring above the GEN threshold against the GEN quota (Rule 10).
+    Generates deterministic rankings applying all tie-breakers, handles
+    unresolved ties, and allocates reserved-category candidates scoring above
+    the GEN threshold against the GEN quota (Rule 10).
     """
     from functools import cmp_to_key
 
     category_vacancies = category_vacancies or {}
 
-    # Separate qualified candidates for merit ranking & vacancy allocation
     qualified_records = [r for r in records if r.qualified]
     unqualified_records = [r for r in records if not r.qualified]
 
-    # Sort deterministically
     sorted_qualified = sorted(qualified_records, key=cmp_to_key(compare_merit_records))
     sorted_unqualified = sorted(unqualified_records, key=cmp_to_key(compare_merit_records))
 
@@ -100,16 +92,15 @@ def generate_merit_list_entries(
 
     current_rank = 1
     for i, rec in enumerate(sorted_qualified):
-        # Check if tie exists with adjacent candidate
         is_tied = False
         if i + 1 < len(sorted_qualified) and compare_merit_records(rec, sorted_qualified[i + 1]) == 0:
             is_tied = True
         elif i > 0 and compare_merit_records(rec, sorted_qualified[i - 1]) == 0:
             is_tied = True
 
-        # Selection logic (Rule 10):
-        # Reserved-category candidates scoring at or above GEN cut-off are allocated
-        # against the GEN quota and do NOT consume reserved category vacancies.
+        # Rule 10: reserved-category candidates scoring at or above the GEN
+        # cut-off are allocated against the GEN quota and do NOT consume
+        # reserved-category vacancies.
         allocated_gen = False
         selected = False
         cat_rank: Optional[int] = None
@@ -140,7 +131,7 @@ def generate_merit_list_entries(
             qualification_status="QUALIFIED",
             is_selected=selected,
             tie_unresolved=is_tied,
-            allocated_under_gen=allocated_gen
+            allocated_under_gen=allocated_gen,
         ))
         current_rank += 1
 
@@ -158,20 +149,43 @@ def generate_merit_list_entries(
             qualification_status="NOT_QUALIFIED",
             is_selected=False,
             tie_unresolved=False,
-            allocated_under_gen=False
+            allocated_under_gen=False,
         ))
         current_rank += 1
 
     return entries
 
 
-def compute_category_cutoffs(entries: list[RankedMeritEntry]) -> dict[str, Decimal]:
-    """Computes category-wise cut-off (lowest normalised score of selected candidates per category)."""
+def build_category_merit_list(entries: list[RankedMeritEntry], category: str) -> list[RankedMeritEntry]:
+    """BR-09: a category merit list is the same overall ordering filtered to
+    candidates of that category (this naturally includes members of the
+    category who were allocated under the GEN quota, since their `category`
+    field is unchanged by GEN allocation)."""
+    cat = "GEN" if category in ("GEN", "GENERAL") else category
+    if cat == "GEN":
+        return [e for e in entries if e.qualification_status == "QUALIFIED"]
+    return [e for e in entries if e.category == cat and e.qualification_status == "QUALIFIED"]
+
+
+def compute_category_cutoffs(
+    entries: list[RankedMeritEntry],
+    category_vacancies: dict[str, int],
+) -> dict[str, Decimal]:
+    """
+    Rule 10 – Category cut-off: the normalised score of the last candidate
+    within (vacancies x 10) for that category; the GEN cut-off is computed
+    the same way but over the pool of ALL qualified candidates.
+    """
     cutoffs: dict[str, Decimal] = {}
-    for entry in entries:
-        if not entry.is_selected:
+    qualified = [e for e in entries if e.qualification_status == "QUALIFIED"]
+
+    for cat, vac in category_vacancies.items():
+        cat_key = "GEN" if cat in ("GEN", "GENERAL") else cat
+        pool = qualified if cat_key == "GEN" else build_category_merit_list(entries, cat_key)
+        if not pool:
             continue
-        cat_key = "GEN" if entry.allocated_under_gen or entry.category in ("GEN", "GENERAL") else entry.category
-        if cat_key not in cutoffs or entry.normalised_score < cutoffs[cat_key]:
-            cutoffs[cat_key] = entry.normalised_score
+        window = max(1, vac * 10)
+        idx = min(window, len(pool)) - 1
+        cutoffs[cat_key] = pool[idx].normalised_score
+
     return cutoffs

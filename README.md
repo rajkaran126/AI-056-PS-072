@@ -4,7 +4,19 @@
 **Problem Statement:** PS-072 — Online Exam Proctoring Result Engine with Negative Marking, Sectional Cut-offs and Shift Normalisation  
 **Repository:** `AI-056-PS-072` (`https://github.com/rajkaran126/AI-056-PS-072.git`)
 
+**Team Members (BTCS AIML, Section B, 6th Semester):**
+
+| Name | USN |
+| :--- | :--- |
+| Kodanda Rama M | 2462111 |
+| Merwin Pinto | 2462114 |
+| Nanditha | 2462117 |
+
 A deterministic, 28-digit `Decimal`-precision Python examination evaluation engine with a minimal HTML5, CSS3, and Vanilla JavaScript interface served via Python's standard library.
+
+### Problem Statement & Objective
+
+Build a deterministic back-end engine that evaluates online examination responses and produces a final merit list, correctly implementing: positive/negative marking and dropped-question handling, proctoring-severity-based score penalties and disqualification, category-relaxed sectional cut-offs and a minimum attempt threshold, shift-wise statistical normalisation (with small-shift pooling and a zero-variance guard), a deterministic five-tier merit tie-breaker with GEN/reserved-category allocation, and a single, auditable re-evaluation path — all without premature rounding (`Decimal`, 28-digit precision internally).
 
 ---
 
@@ -14,28 +26,38 @@ A deterministic, 28-digit `Decimal`-precision Python examination evaluation engi
 AI-056-PS-072/
 ├── backend/
 │   ├── app/
-│   │   ├── cli.py                  # Standalone file-driven CLI pipeline
-│   │   ├── main.py                 # FastAPI REST backend
-│   │   ├── core/                   # Configuration & DB session setup
+│   │   ├── cli.py                  # Standalone file-driven CLI pipeline (the graded deliverable)
+│   │   ├── main.py                 # FastAPI REST backend (legacy, see Known Limitations)
+│   │   ├── core/                   # Configuration & DB session setup (used only by app/main.py)
 │   │   ├── engines/                # Deterministic PS-072 calculation engines
-│   │   │   ├── scoring.py          # Positive/negative marking, dropped questions
-│   │   │   ├── proctoring_penalty.py # Cumulative severity deductions & disqualification
-│   │   │   ├── qualification.py    # 10% attempt threshold & category-relaxed cut-offs
-│   │   │   ├── normalisation.py    # Shift pooling (<100), Z-score mapping & SD guard
-│   │   │   ├── merit_list.py       # 5-tier tie-breaker, GEN/reserved allocation & cut-offs
-│   │   │   └── re_evaluation.py    # One-time re-evaluation & version control
-│   │   ├── models/                 # SQLAlchemy ORM models
-│   │   └── schemas/                # Pydantic schemas
-│   ├── minimal_server.py           # Python stdlib HTTP server for minimal-ui
-│   ├── BUSINESS_RULES.md           # Official Business Rule Register
-│   ├── DECISION_LOG.md             # Implementation decision log
-│   └── tests/                      # 40 pytest unit, boundary, E2E, QA & benchmark tests
+│   │   │   ├── enums.py            # Category/status/decision enumerations
+│   │   │   ├── exceptions.py       # Engine-specific exception types
+│   │   │   ├── scoring.py          # BR-01/02/04/12: marking, dropped questions, section-skip
+│   │   │   ├── challenges.py       # BR-02: answer-key challenge (KEY_CHANGE/DROP) resolution
+│   │   │   ├── proctoring_penalty.py # BR-05: cumulative severity deductions & disqualification
+│   │   │   ├── qualification.py    # BR-03/04/08: category-relaxed cut-offs & attempt threshold
+│   │   │   ├── normalisation.py    # BR-06/07: shift pooling, ratio formula, zero-variance guard
+│   │   │   ├── merit_list.py       # BR-09/10: 5-tier tie-breaker, GEN/reserved allocation & cut-offs
+│   │   │   └── re_evaluation.py    # BR-11: one-time re-evaluation & version control
+│   │   ├── models/                 # SQLAlchemy ORM models (used only by app/main.py)
+│   │   └── schemas/                # Pydantic schemas (used only by app/main.py)
+│   ├── minimal_server.py           # Python stdlib HTTP server for minimal-ui (calls app.cli directly)
+│   ├── BUSINESS_RULES.md           # Official Business Rule Register (BR-01..BR-12 traceability)
+│   ├── DECISION_LOG.md             # Implementation decision log (DL-001..DL-021)
+│   └── tests/                      # 44 pytest unit, boundary, E2E & QA tests
 ├── minimal-ui/                     # Pure HTML5, CSS3, Vanilla JS interface
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
+├── input/
+│   └── sample_input.json           # Sample PS-072 evaluation request
+├── output/
+│   └── sample_output.json          # Corresponding output produced by `app.cli` for the sample above
 ├── docs/
-│   └── QA_REPORT.md                # Comprehensive QA, benchmark & compliance report
+│   ├── QA_REPORT.md                # Comprehensive QA, benchmark & compliance report
+│   ├── GLOSSARY.md                 # Domain glossary
+│   ├── MODULE_OWNERSHIP.md         # Individual module ownership detail
+│   └── Design_Document.pdf         # Final design document
 ├── README.md
 └── run_all_tests.py                # Single-command automated test runner
 ```
@@ -78,6 +100,16 @@ classDiagram
         +String shift_id
         +Decimal raw_or_penalized_score
         +Decimal normalised_score
+        +bool no_normalisation
+    }
+    class CandidateMeritRecord {
+        +String candidate_id
+        +String category
+        +Decimal raw_score
+        +Decimal normalised_score
+        +Decimal tie_breaker_section_score
+        +int wrong_count
+        +bool qualified
     }
     class RankedMeritEntry {
         +int rank
@@ -92,8 +124,9 @@ classDiagram
     CandidateRawScoreResult --> ProctoringPenaltyDecision : feeds raw_score
     ProctoringPenaltyDecision --> QualificationDecisionResult : feeds disqualification
     ProctoringPenaltyDecision --> NormalisationOutput : feeds score_after_penalty
-    NormalisationOutput --> RankedMeritEntry : feeds normalised_score
-    QualificationDecisionResult --> RankedMeritEntry : feeds qualified
+    NormalisationOutput --> CandidateMeritRecord : feeds normalised_score
+    QualificationDecisionResult --> CandidateMeritRecord : feeds qualified
+    CandidateMeritRecord --> RankedMeritEntry : ranked by compare_merit_records
 ```
 
 ### State Diagram (Candidate Evaluation & Re-evaluation Lifecycle)
@@ -101,12 +134,14 @@ classDiagram
 stateDiagram-v2
     [*] --> REGISTERED
     REGISTERED --> APPEARED : Exam Submitted
-    APPEARED --> SCORED : Raw & Dropped Scoring
+    APPEARED --> SCORED : Challenges Applied, Raw & Dropped Scoring
     SCORED --> PENALISED : Cumulative Proctoring Severity Applied
     PENALISED --> DISQUALIFIED : Severity >= 10 or Malpractice
-    PENALISED --> NOT_QUALIFIED : Attempts < 10% or Sectional Cut-off Failed
-    PENALISED --> QUALIFIED : Attempts >= 10% and All Sections Cleared
-    QUALIFIED --> NORMALISED : Shift Pooling & Z-Score Normalisation
+    PENALISED --> NOT_QUALIFIED : Attempts < 10%, Section Skipped, or Cut-off Failed
+    PENALISED --> QUALIFIED : Attempts >= 10% and All Sections/Overall Cleared
+    QUALIFIED --> NORMALISED : Shift Pooling & Ratio-Formula Normalisation
+    DISQUALIFIED --> MERIT_RANKED : Excluded from Normalisation, Listed Unselected
+    NOT_QUALIFIED --> MERIT_RANKED : Listed Unselected
     NORMALISED --> MERIT_RANKED : 5-Tier Tie-Breaker & GEN/Reserved Allocation
     MERIT_RANKED --> RE_EVALUATION : One-Time Request (Rule 11)
     RE_EVALUATION --> MERIT_RANKED : Version+1 & Dependent Recalculation
@@ -118,31 +153,35 @@ stateDiagram-v2
 
 | Rule ID | Rule Summary | Implementation |
 | :--- | :--- | :--- |
-| **BR-01** | Positive/negative marking, zero penalty for `NOT_ATTEMPTED`, exact set match for multi-correct | `scoring.py::evaluate_question` |
-| **BR-02** | Dropped questions (`AWARD_ALL`, `AWARD_NONE`, `AWARD_CORRECT_ONLY`); `MARKED_FOR_REVIEW` without option = `NOT_ATTEMPTED` | `scoring.py::evaluate_question` |
-| **BR-03** | Category relaxation: `OBC`/`EWS` -5pp, `SC`/`ST` -10pp, `PwD` -5pp cumulative; unrounded `>=` comparison | `qualification.py::get_category_relaxation_percentage` |
-| **BR-04** | Late responses become `NOT_ATTEMPTED`; skipped sections fail sectional qualification | `scoring.py`, `qualification.py` |
-| **BR-05** | Cumulative proctoring severity: `4–6` = 5% deduction, `7–9` = 15% deduction, `>=10` or malpractice = Disqualified | `proctoring_penalty.py::calculate_proctoring_penalty` |
-| **BR-06** | Shift normalisation & small-shift pooling (`<100` pooled; `==100` not pooled); Top 0.1% ceiling (`1500 -> 2`) | `normalisation.py::normalise_examination_scores` |
-| **BR-07** | Normalisation denominator guard: `SD_j <= 0` raises `NormalisationGuardError` | `normalisation.py::normalise_examination_scores` |
-| **BR-08** | Minimum attempt threshold: `>= 10.00%` of total questions required | `qualification.py::evaluate_candidate_qualification` |
-| **BR-09** | 5-tier merit tie-breaker (Normalised → Section 1 → Fewer wrong → Older DOB → Alphabetical → `tie_unresolved`) | `merit_list.py::compare_merit_records` |
-| **BR-10** | Reserved-category candidates scoring `>= GEN` cut-off allocated to `GEN` without consuming reserved vacancies | `merit_list.py::generate_merit_list_entries` |
-| **BR-11** | One re-evaluation per candidate; duplicate rejected; version increments and dependent results regenerate | `re_evaluation.py::check_and_execute_re_evaluation` |
-| **BR-12** | 28-digit `Decimal` precision internally; raw scores displayed to 2 dp, normalised scores to 5 dp | `scoring.py`, `normalisation.py`, `minimal-ui/app.js` |
+| **BR-01** | Positive marking per question; negative marking is a fraction (1/3, or 1/4 if flagged) of a single-correct question's marks; zero penalty for `NOT_ATTEMPTED`; a multi-correct-option question needs an exact set match for full marks and scores 0 with **no** negative marking otherwise | `scoring.py::evaluate_question` |
+| **BR-02** | Answer-key challenges resolve to `KEY_CHANGE` (key corrected, every candidate re-scored), `DROP` (full marks if attempted, else 0), or `REJECTED` (no change) | `challenges.py::apply_challenges`, `scoring.py::evaluate_question` |
+| **BR-03** | Category relaxation applied to sectional and overall cut-offs: `OBC`/`EWS` +5pp, `SC`/`ST` +10pp, `PwD` +5pp cumulative; comparison uses the unrounded `Decimal` score | `qualification.py::get_category_relaxation_percentage` |
+| **BR-04** | A late response becomes `NOT_ATTEMPTED`; a section with zero attempts is `section_skipped` and automatically fails its cut-off | `scoring.py`, `qualification.py` |
+| **BR-05** | Cumulative proctoring severity across confirmed events: `4–6` = 5% deduction, `7–9` = 15% deduction, `>=10` or confirmed malpractice = Disqualified | `proctoring_penalty.py::calculate_proctoring_penalty` |
+| **BR-06** | Shift normalisation: `normalised = ((GT-GA)/(ST-SA)) * (raw-SA) + GA`; a shift under 100 candidates is pooled with the next shift of the same calendar day | `normalisation.py::normalise_examination_scores`, `pool_shifts_by_same_day` |
+| **BR-07** | Normalisation guard: if a group's `ST - SA` is zero (no spread), the group is flagged `no_normalisation` and keeps raw scores instead of dividing by zero | `normalisation.py::normalise_examination_scores` |
+| **BR-08** | Minimum attempt threshold: `>= 10.00%` of total questions required (inclusive) | `qualification.py::evaluate_candidate_qualification` |
+| **BR-09** | 5-tier merit tie-breaker (Normalised score → tie-breaker section score → fewer wrong → older DOB → alphabetical → `tie_unresolved`) | `merit_list.py::compare_merit_records` |
+| **BR-10** | Reserved-category candidates ranking within the GEN quota are allocated to `GEN` without consuming reserved vacancies; category cut-off = normalised score at rank `vacancies x 10` in that category's qualified pool | `merit_list.py::generate_merit_list_entries`, `compute_category_cutoffs` |
+| **BR-11** | One re-evaluation per candidate; duplicate rejected; version increments and the pipeline's dependent results regenerate on the next run | `re_evaluation.py::check_and_execute_re_evaluation` |
+| **BR-12** | 28-digit `Decimal` precision internally, no premature rounding; raw/section scores displayed to 2 dp, normalised scores to 5 dp | `scoring.py`, `normalisation.py`, `merit_list.py` |
 
 ---
 
 ## 4. Normalisation Formula & Worked Example
 
-$$S_{nij} = \left(\frac{S_{ij} - M_j}{SD_j}\right) \times SD_g + M_g$$
+This is **not** a Z-score / standard-deviation normalisation. The official formula is a ratio mapping between each shift-group's own statistics and the examination-wide statistics:
 
-**Worked Example:**
-- Shift 1 (`N = 100`, 50×`60.00`, 50×`80.00`): $M_1 = 70.00$, $SD_1 = 10.00$
-- Shift 2 (`N = 100`, 50×`50.00`, 50×`70.00`): $M_2 = 60.00$, $SD_2 = 10.00$
-- Global (`N = 200`): $M_g = 65.00$, $SD_g = \sqrt{125} \approx 11.1803398875$
-- Candidate in Shift 2 with $S_{i2} = 70.00$:
-  $$S_{ni2} = \left(\frac{70.00 - 60.00}{10.00}\right) \times 11.1803398875 + 65.00 = 76.1803398875 \rightarrow \mathbf{76.18034}$$
+$$S_{normalised} = \left(\frac{GT - GA}{ST - SA}\right) \times (S_{raw} - SA) + GA$$
+
+Where, for the candidate's pooled shift-group: `SA` = group mean score, `ST` = mean score of the group's top 0.1% (ceil, minimum 1) of candidates. Globally, across every non-disqualified candidate: `GA` = overall mean, `GT` = overall top-0.1% mean. A shift with fewer than 100 candidates is pooled with the next shift of the same calendar day before `SA`/`ST` are computed.
+
+**Worked Example** (illustrative small cohort; mirrors `tests/test_boundary_cases.py::test_case_16b_worked_normalisation_example`, which uses the same engine on a larger cohort):
+- Shift A (5 candidates: `40, 50, 60, 70, 100`): mean `SA = 64.00`; top 0.1% is minimum-1 → the single highest score → `ST = 100.00`
+- Shift B (5 candidates: `30, 40, 50, 60, 90`): `SA = 54.00`, `ST = 90.00`
+- Global (both shifts' 10 candidates combined): `GA = 59.00`, top 0.1% (minimum-1 → the single highest score, `100`) → `GT = 100.00`
+- A Shift B candidate with raw score `60.00`:
+  $$S_{normalised} = \left(\frac{100.00 - 59.00}{90.00 - 54.00}\right) \times (60.00 - 54.00) + 59.00 = 1.13\overline{8} \times 6.00 + 59.00 = \mathbf{65.83333}$$
 
 ---
 
@@ -173,6 +212,57 @@ Open `http://127.0.0.1:8090/` in your browser.
 
 ---
 
-## 6. Quality Assurance & Audit
+## 6. Sample Input and Output
+
+`input/sample_input.json` is a self-contained 5-candidate, 2-section, 2-shift PS-072 request — sections, shifts, answer keys, one answer-key challenge (a dropped question), candidate responses and proctoring events (also served live by `minimal_server.py` at `GET /api/minimal/sample`). `output/sample_output.json` is the exact, unmodified result of running it through the real pipeline:
+
+```bash
+cd backend
+python -m app.cli --input ../input/sample_input.json --output ../output/sample_output.json
+```
+
+The output contains the challenge audit log, per-shift statistics (group mean/top-mean, pooling flag), per-candidate raw/penalised/normalised scores and qualification status with `failure_reasons`, the final ranked merit list, per-category merit lists, and category cut-offs.
+
+The spec-scale synthetic dataset described in `tests/test_e2e_integration.py` (4 sections, 100 questions, 6 shifts, 3,000 candidates, 400 proctoring flags, 15 challenges) is generated and injected through this same pipeline on every test run — no official PS-072 sample dataset was ever supplied, so this is the engine's full-scale validation path (see Known Limitations below and `docs/QA_REPORT.md`).
+
+---
+
+## 7. Individual Module Responsibilities
+
+| Member | Owns |
+| :--- | :--- |
+| **Merwin Pinto** (2462114) | Deterministic evaluation engines (`backend/app/engines/`, including the challenge-resolution engine), ORM models, Pydantic schemas, FastAPI backend (`backend/app/main.py`, legacy — see Known Limitations) |
+| **Kodanda Rama M** (2462111) | Minimal UI (`minimal-ui/`, `backend/minimal_server.py`), standalone CLI (`backend/app/cli.py`), test-suite runner, submission documentation & packaging |
+| **Nanditha** (2462117) | Exploratory AI-agent module (Llama/RAG/PDF intelligence) — descoped from the final minimal submission, see [Known Limitations](#9-known-limitations) |
+
+Full detail, including shared testing/decision-log responsibilities: [docs/MODULE_OWNERSHIP.md](docs/MODULE_OWNERSHIP.md).
+
+---
+
+## 8. Glossary & Business Rule Register
+
+- Domain terms: [docs/GLOSSARY.md](docs/GLOSSARY.md)
+- Full rule-to-code-to-test traceability: `backend/BUSINESS_RULES.md` and Section 3 above.
+- Implementation decision log (21 entries, `DL-001`–`DL-021`): `backend/DECISION_LOG.md`.
+
+---
+
+## 9. Known Limitations
+
+- **No official dataset was ever provided.** No official PS-072 sample input/expected-output files were supplied to the team. The engine is instead verified against hand-calculated boundary cases for every BR-01..BR-12 rule (`test_boundary_cases.py`, `test_qa_comprehensive.py`), an independent seeded-random oracle (`test_hidden_simulation_seeded_random_independent_oracle`), and a synthetic dataset built to the brief's own stated benchmark scale — 4 sections/100 questions, 6 shifts, 3,000 candidates, 400 proctoring flags, 15 challenges — injected through the real pipeline with hand-computed cross-checks (`test_spec_scale_dataset_injection_and_cross_check`). See `docs/QA_REPORT.md`.
+- **`app/main.py` (FastAPI REST backend) is legacy and not maintained.** It predates the BR-01..BR-12 correction against the official brief, still calls the engine modules with their pre-correction signatures, and will raise if started. The official brief is explicitly "command-file driven; no UI," so effort was spent correcting and testing `app/cli.py` (the graded deliverable) and `minimal_server.py` (the documented minimal UI demo) rather than reworking the unrequired REST/database layer. It remains in the repository as a record of an earlier iteration.
+- **No persistence for the CLI/minimal-UI path.** `minimal_server.py` and `app.cli` run the engines in-memory/file-to-file on each invocation; there is no database-backed history of prior runs outside the legacy FastAPI layer.
+- **AI-agent module descoped.** An earlier Llama/RAG-based conversational analytics agent (Git history commit `1f89c32`) and the full React dashboard (commit `d9c5e74`) were removed from this final submission to keep the codebase strictly scoped to the mandatory PS-072 engine and a minimal HTML/CSS/JS interface, per the Week 4 submission brief.
+- **Single-process, single-run evaluation.** The engines are pure functions over an in-memory candidate list; there is no distributed/batch processing beyond what was benchmarked (3,000 candidates in under 10 seconds, see `docs/QA_REPORT.md`).
+
+---
+
+## 10. Demonstration Video
+
+`[TODO: add the 5-minute demonstration video link here once recorded, e.g. https://youtu.be/XXXXXXXXXXX]`
+
+---
+
+## 11. Quality Assurance & Audit
 
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the complete QA report, traceability matrix, performance benchmarks (`100` to `10,000` candidates), and submission checklist.

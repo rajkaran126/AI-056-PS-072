@@ -23,3 +23,7 @@ class QualificationError(ExamEngineError):
 class ReEvaluationError(ExamEngineError):
     """Raised when a candidate is not eligible for re-evaluation (Rule 11)."""
     pass
+
+class ChallengeError(ExamEngineError):
+    """Raised when a challenge/key-change decision references invalid data."""
+    pass

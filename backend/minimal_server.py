@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from app.cli import run_pipeline_from_dict
+from app.engines.challenges import apply_challenges
 from app.engines.exceptions import ExamEngineError, ReEvaluationError
 from app.engines.proctoring_penalty import calculate_proctoring_penalty
 from app.engines.re_evaluation import check_and_execute_re_evaluation
@@ -87,11 +88,13 @@ def build_sample_payload() -> dict[str, Any]:
         "result_version": 1,
         "sections": sections,
         "answer_keys": answer_keys,
-        "dropped_questions": {"q-q-25": "AWARD_ALL"},
-        "shift_names": {
-            "shift-1": "Morning Shift",
-            "shift-2": "Evening Shift",
-        },
+        "challenges": [
+            {"challenge_id": "ch-1", "question_id": "q-q-25", "decision": "DROP"},
+        ],
+        "shifts": [
+            {"id": "shift-1", "name": "Morning Shift", "date": "2024-11-01", "slot_order": 1},
+            {"id": "shift-2", "name": "Evening Shift", "date": "2024-11-01", "slot_order": 2},
+        ],
         "candidates": [
             {"id": "c-101", "name": "Aarav Sharma", "roll_number": "ROLL-1001", "category": "GEN", "is_pwd": False, "date_of_birth": "2000-05-15", "shift_id": "shift-1"},
             {"id": "c-102", "name": "Diya Patel", "roll_number": "ROLL-1002", "category": "OBC", "is_pwd": False, "date_of_birth": "2001-08-20", "shift_id": "shift-1"},
@@ -125,12 +128,15 @@ def process_reevaluation_request(candidate_id: str, reason: str) -> dict[str, An
     if not cand_entry:
         raise KeyError(f"Candidate '{candidate_id}' not found in processed results.")
 
+    effective_answer_keys, dropped_questions, _audit = apply_challenges(
+        payload["answer_keys"], payload.get("challenges", [])
+    )
     raw_res = score_candidate_responses(
         candidate_id=candidate_id,
         responses=payload.get("responses", {}).get(candidate_id, []),
         sections_config=payload["sections"],
-        answer_keys=payload["answer_keys"],
-        dropped_questions=payload.get("dropped_questions", {}),
+        answer_keys=effective_answer_keys,
+        dropped_questions=dropped_questions,
     )
     proc_dec = calculate_proctoring_penalty(
         candidate_id=candidate_id,
