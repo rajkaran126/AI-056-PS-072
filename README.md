@@ -257,12 +257,6 @@ Full detail, including shared testing/decision-log responsibilities: [docs/MODUL
 
 ---
 
-## 10. Demonstration Video
-
-`[TODO: add the 5-minute demonstration video link here once recorded, e.g. https://youtu.be/XXXXXXXXXXX]`
-
----
-
 ## 11. Quality Assurance & Audit
 
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the complete QA report, traceability matrix, performance benchmarks (`100` to `10,000` candidates), and submission checklist.
