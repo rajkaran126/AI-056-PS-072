@@ -229,13 +229,15 @@ The spec-scale synthetic dataset described in `tests/test_e2e_integration.py` (4
 
 ## 7. Individual Module Responsibilities
 
-| Member | Owns |
-| :--- | :--- |
-| **Merwin Pinto** (2462114) | Deterministic evaluation engines (`backend/app/engines/`, including the challenge-resolution engine), ORM models, Pydantic schemas, FastAPI backend (`backend/app/main.py`, legacy — see Known Limitations) |
-| **Kodanda Rama M** (2462111) | Minimal UI (`minimal-ui/`, `backend/minimal_server.py`), standalone CLI (`backend/app/cli.py`), test-suite runner, submission documentation & packaging |
-| **Nanditha** (2462117) | Exploratory AI-agent module (Llama/RAG/PDF intelligence) — descoped from the final minimal submission, see [Known Limitations](#9-known-limitations) |
+Work was divided equally — each member owns one third of the engine, one delivery surface, one test file set, and one share of the documentation.
 
-Full detail, including shared testing/decision-log responsibilities: [docs/MODULE_OWNERSHIP.md](docs/MODULE_OWNERSHIP.md).
+| Member | Engine Modules (Rules) | Interface / Tests | Documentation |
+| :--- | :--- | :--- | :--- |
+| **Kodanda Rama M** (2462111) | `scoring.py`, `challenges.py` (BR-01, BR-02, BR-12) | `app/cli.py`, `run_all_tests.py`; `test_e2e_integration.py` | `README.md`, `Design_Document.pdf`, DL-001–DL-007 |
+| **Merwin Pinto** (2462114) | `proctoring_penalty.py`, `qualification.py`, `re_evaluation.py` (BR-03, BR-04, BR-05, BR-08, BR-11) | `minimal_server.py`, `minimal-ui/`; `test_qa_comprehensive.py`, `test_minimal_server.py` | `DECISION_LOG.md`, DL-008–DL-014 |
+| **Nanditha** (2462117) | `normalisation.py`, `merit_list.py` (BR-06, BR-07, BR-09, BR-10) | sample input/output; `test_boundary_cases.py` | `BUSINESS_RULES.md`, `QA_REPORT.md`, `GLOSSARY.md`, DL-015–DL-021 |
+
+Full detail and shared responsibilities: [docs/MODULE_OWNERSHIP.md](docs/MODULE_OWNERSHIP.md).
 
 ---
 
@@ -257,6 +259,6 @@ Full detail, including shared testing/decision-log responsibilities: [docs/MODUL
 
 ---
 
-## 11. Quality Assurance & Audit
+## 10. Quality Assurance & Audit
 
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the complete QA report, traceability matrix, performance benchmarks (`100` to `10,000` candidates), and submission checklist.

@@ -3,13 +3,17 @@
 **Team ID:** AI-056 | **Problem Statement:** PS-072 — Online Exam Proctoring Result Engine
 **Programme:** BTCS AIML, Section B, 6th Semester
 
-| Name | USN | Owned Module(s) | Responsibility |
-| :--- | :--- | :--- | :--- |
-| **Merwin Pinto** | 2462114 | `backend/app/engines/` (scoring, proctoring_penalty, qualification, normalisation, merit_list, re_evaluation), `backend/app/models/`, `backend/app/schemas/`, `backend/app/main.py` (FastAPI REST layer), database migrations | Designed and implemented the deterministic PS-072 evaluation engine (Business Rules BR-01–BR-12), the SQLAlchemy data model, and the FastAPI backend that exposes it. Authored `backend/BUSINESS_RULES.md` and the first revision of `backend/DECISION_LOG.md`. |
-| **Kodanda Rama M** | 2462111 | `minimal-ui/` (HTML5/CSS3/Vanilla JS), `backend/minimal_server.py`, `backend/app/cli.py`, test suite consolidation (`run_all_tests.py`), submission packaging (`README.md`, `docs/QA_REPORT.md`, `docs/Design_Document.pdf`, Docker/Nginx integration) | Built the dependency-free minimal frontend and its Python-stdlib HTTP server against the shared engine code, the standalone file-driven CLI pipeline, and the single-command test runner. Finalised the project for academic submission: QA audit, defect fixes, documentation, and repository packaging. |
-| **Nanditha** | 2462117 | `ai-agent/` module (Llama-based conversational agent, RAG retrieval, PDF/OCR document intelligence) — exploratory extension, not part of the final submitted pipeline | Designed and implemented an AI copilot/analytics agent as an exploratory extension on top of the evaluation engine. This module was **descoped from the final minimal submission** (see [Known Limitations](../README.md#8-known-limitations)) to keep the submitted codebase strictly aligned with the mandatory PS-072 scope, but its design and code remain in earlier Git history (commit `1f89c32`). |
+Work was divided equally: each member owns one third of the evaluation engine (business rules, code and tests), one delivery surface, and one share of the documentation and decision log.
+
+| Name | USN | Engine Modules (Business Rules) | Interface / Tooling | Tests | Documentation |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Kodanda Rama M** | 2462111 | `scoring.py` (BR-01 marking, multi-correct), `challenges.py` (BR-02 dropped questions & answer-key challenges), `Decimal` precision policy (BR-12) | `backend/app/cli.py` (command-file pipeline orchestration), `run_all_tests.py` | `tests/test_e2e_integration.py` (determinism + 3,000-candidate spec-scale dataset injection) | `README.md`, `docs/Design_Document.pdf`, decision log `DL-001`–`DL-007` |
+| **Merwin Pinto** | 2462114 | `proctoring_penalty.py` (BR-05 cumulative severity), `qualification.py` (BR-03 relaxation, BR-04 section-skip, BR-08 minimum attempts), `re_evaluation.py` (BR-11) | `backend/minimal_server.py`, `minimal-ui/` (HTML5/CSS3/Vanilla JS) | `tests/test_qa_comprehensive.py`, `tests/test_minimal_server.py` | `backend/DECISION_LOG.md` upkeep, decision log `DL-008`–`DL-014` |
+| **Nanditha** | 2462117 | `normalisation.py` (BR-06 ratio formula & same-day pooling, BR-07 zero-spread guard), `merit_list.py` (BR-09 tie-breaker, BR-10 category cut-offs & GEN allocation), `enums.py`, `exceptions.py` | Sample input/output (`input/`, `output/`) | `tests/test_boundary_cases.py` | `backend/BUSINESS_RULES.md`, `docs/QA_REPORT.md`, `docs/GLOSSARY.md`, decision log `DL-015`–`DL-021` |
 
 ## Shared Responsibilities
 
-- **Testing:** Boundary-case tests (`tests/test_boundary_cases.py`), QA/precision/fault-tolerance tests (`tests/test_qa_comprehensive.py`), and end-to-end integration tests (`tests/test_e2e_integration.py`) were authored jointly during the integration and QA cycle, building on the engine contracts defined by Merwin Pinto.
-- **Decision Log:** `backend/DECISION_LOG.md` entries `DL-001`–`DL-007` were logged during initial engine design (Merwin Pinto); entries `DL-008`–`DL-020` were logged during the final QA and submission-hardening pass (Kodanda Rama M), recording ambiguity resolutions discovered while auditing the existing implementation.
+- **Integration & review:** Every engine module was reviewed by a second member before merge; cross-module contracts (the pipeline order scoring → proctoring → qualification → normalisation → merit → re-evaluation) were agreed jointly.
+- **Correction against the official brief:** The final pass that realigned BR-01–BR-12 with the official PS-072 brief was split along the same module lines above, so each member corrected and re-tested the rules they own.
+- **Demo video:** Each member presents their own modules in the 5-minute demonstration.
+- **Legacy code:** `backend/app/main.py` (FastAPI) and the earlier AI-agent/React experiments are from an earlier team iteration and are not part of the graded submission (see README Known Limitations).
