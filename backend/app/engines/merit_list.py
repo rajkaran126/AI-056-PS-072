@@ -39,7 +39,7 @@ class RankedMeritEntry:
 
 def compare_merit_records(c1: CandidateMeritRecord, c2: CandidateMeritRecord) -> int:
     """
-    Rule 9 – Merit list ordering tie-breaker:
+    BR-09 – Merit list ordering tie-breaker:
     1. Higher normalised score (descending)
     2. Higher TIE_BREAKER_1-flagged section score (descending)
     3. Fewer incorrect answers overall (ascending)
@@ -73,7 +73,7 @@ def generate_merit_list_entries(
     """
     Generates deterministic rankings applying all tie-breakers, handles
     unresolved ties, and allocates reserved-category candidates scoring above
-    the GEN threshold against the GEN quota (Rule 10).
+    the GEN threshold against the GEN quota (BR-10).
     """
     from functools import cmp_to_key
 
@@ -98,7 +98,7 @@ def generate_merit_list_entries(
         elif i > 0 and compare_merit_records(rec, sorted_qualified[i - 1]) == 0:
             is_tied = True
 
-        # Rule 10: reserved-category candidates scoring at or above the GEN
+        # BR-10: reserved-category candidates scoring at or above the GEN
         # cut-off are allocated against the GEN quota and do NOT consume
         # reserved-category vacancies.
         allocated_gen = False
@@ -172,7 +172,7 @@ def compute_category_cutoffs(
     category_vacancies: dict[str, int],
 ) -> dict[str, Decimal]:
     """
-    Rule 10 – Category cut-off: the normalised score of the last candidate
+    BR-10 – Category cut-off: the normalised score of the last candidate
     within (vacancies x 10) for that category; the GEN cut-off is computed
     the same way but over the pool of ALL qualified candidates.
     """
