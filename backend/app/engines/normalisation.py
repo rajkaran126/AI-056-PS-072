@@ -27,7 +27,7 @@ import math
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_CEILING, getcontext
 
-# Rule 12: Maintain high precision for normalisation calculations
+# BR-12: Maintain high precision for normalisation calculations
 getcontext().prec = 28
 
 

@@ -13,7 +13,11 @@ class NormalisationError(ExamEngineError):
     pass
 
 class NormalisationGuardError(NormalisationError):
-    """Raised when normalisation denominator is zero or negative (Rule 7)."""
+    """Legacy exception for zero or negative normalisation denominator (BR-07).
+
+    Under BR-07, a zero spread no longer raises; the shift group keeps raw
+    scores with ``no_normalisation=True``.
+    """
     pass
 
 class QualificationError(ExamEngineError):
@@ -21,7 +25,7 @@ class QualificationError(ExamEngineError):
     pass
 
 class ReEvaluationError(ExamEngineError):
-    """Raised when a candidate is not eligible for re-evaluation (Rule 11)."""
+    """Raised when a candidate is not eligible for re-evaluation (BR-11)."""
     pass
 
 class ChallengeError(ExamEngineError):
