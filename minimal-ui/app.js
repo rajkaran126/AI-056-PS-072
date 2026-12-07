@@ -192,10 +192,10 @@ function renderShiftStats() {
         <td>${escapeHtml(s.shift_name)}</td>
         <td>${escapeHtml(s.candidate_count)}</td>
         <td>${s.is_pooled ? 'Yes' : 'No'}</td>
-        <td class="mono">${escapeHtml(s.mean_score)}</td>
-        <td class="mono">${escapeHtml(s.std_dev)}</td>
-        <td class="mono">${escapeHtml(s.min_score)}</td>
-        <td class="mono">${escapeHtml(s.max_score)}</td>
+        <td>${escapeHtml(s.group_candidate_count)}</td>
+        <td class="mono">${escapeHtml(s.group_mean)}</td>
+        <td class="mono">${escapeHtml(s.group_top_mean)}</td>
+        <td>${s.no_normalisation ? 'No (raw kept)' : 'Yes'}</td>
       </tr>`
     )
     .join('');
@@ -217,7 +217,7 @@ function renderResultsTable() {
       !query ||
       r.candidate_id.toLowerCase().includes(query) ||
       r.roll_number.toLowerCase().includes(query);
-    const matchS = !statusFilter || r.qualification_status === statusFilter;
+    const matchS = !statusFilter || r.qualification_status.startsWith(statusFilter);
     return matchQ && matchS;
   });
 
