@@ -368,6 +368,46 @@ def test_case_17_full_merit_list_tie():
     assert entries[1].tie_unresolved is True
 
 
+def test_case_17b_tie_broken_by_fewer_wrong_answers():
+    rec1 = CandidateMeritRecord(
+        candidate_id="c-more-wrong", name="Alex Smith", roll_number="R103", category="GEN",
+        shift_name="S1", date_of_birth="2000-01-01", raw_score=Decimal("80.00"),
+        normalised_score=Decimal("80.00000"), tie_breaker_section_score=Decimal("40.00"),
+        wrong_count=4, qualified=True,
+    )
+    rec2 = CandidateMeritRecord(
+        candidate_id="c-fewer-wrong", name="Alex Smith", roll_number="R104", category="GEN",
+        shift_name="S1", date_of_birth="2000-01-01", raw_score=Decimal("80.00"),
+        normalised_score=Decimal("80.00000"), tie_breaker_section_score=Decimal("40.00"),
+        wrong_count=1, qualified=True,
+    )
+    entries = generate_merit_list_entries([rec1, rec2], vacancies=10)
+    assert [e.candidate_id for e in entries] == ["c-fewer-wrong", "c-more-wrong"]
+    assert entries[0].rank == 1 and entries[1].rank == 2
+    assert entries[0].tie_unresolved is False
+    assert entries[1].tie_unresolved is False
+
+
+def test_case_17c_tie_broken_by_older_date_of_birth():
+    rec1 = CandidateMeritRecord(
+        candidate_id="c-younger", name="Alex Smith", roll_number="R105", category="GEN",
+        shift_name="S1", date_of_birth="2001-05-10", raw_score=Decimal("80.00"),
+        normalised_score=Decimal("80.00000"), tie_breaker_section_score=Decimal("40.00"),
+        wrong_count=2, qualified=True,
+    )
+    rec2 = CandidateMeritRecord(
+        candidate_id="c-older", name="Alex Smith", roll_number="R106", category="GEN",
+        shift_name="S1", date_of_birth="1999-03-15", raw_score=Decimal("80.00"),
+        normalised_score=Decimal("80.00000"), tie_breaker_section_score=Decimal("40.00"),
+        wrong_count=2, qualified=True,
+    )
+    entries = generate_merit_list_entries([rec1, rec2], vacancies=10)
+    assert [e.candidate_id for e in entries] == ["c-older", "c-younger"]
+    assert entries[0].rank == 1 and entries[1].rank == 2
+    assert entries[0].tie_unresolved is False
+    assert entries[1].tie_unresolved is False
+
+
 # ============================================================================
 # CASE 18: SC candidate above GEN threshold + category cut-off formula (BR-10)
 # ============================================================================
