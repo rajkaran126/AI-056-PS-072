@@ -1,4 +1,4 @@
-"""Proctoring Penalty Engine (Rule 5)."""
+"""Proctoring Penalty Engine (BR-05)."""
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -6,7 +6,7 @@ from typing import Optional
 DECISION_LOG = [
     {
         "id": "DL-001",
-        "rule": "Rule 5 – Proctoring Penalty Base",
+        "rule": "BR-05 – Proctoring Penalty Base",
         "description": "Proctoring penalty is calculated as a percentage deduction applied against the candidate's raw score. If score after penalty is negative, score is preserved as computed without clamping unless overall disqualified."
     }
 ]
@@ -30,7 +30,7 @@ def calculate_proctoring_penalty(
     confirmed_events: list[dict], # list of dicts with 'severity', 'is_malpractice', 'confirmed'
 ) -> ProctoringPenaltyDecision:
     """
-    Applies Rule 5:
+    Applies BR-05:
     - Severity 4–6: 5% deduction.
     - Severity 7–9: 15% deduction.
     - Severity 10 or above: disqualification.
@@ -51,7 +51,7 @@ def calculate_proctoring_penalty(
         )
 
     has_malpractice = any(e.get("is_malpractice", False) for e in events)
-    # Cumulative proctoring severity across all confirmed events (PS-072 Rule 5)
+    # Cumulative proctoring severity across all confirmed events (PS-072 BR-05)
     cumulative_sev = sum(int(e.get("severity", 0)) for e in events)
 
     # Disqualification check

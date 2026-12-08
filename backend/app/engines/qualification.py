@@ -36,7 +36,7 @@ class QualificationDecisionResult:
 
 def get_category_relaxation_percentage(category: str, is_pwd: bool) -> Decimal:
     """
-    Rule 3 – Category relaxation:
+    BR-03 – Category relaxation:
     - OBC/EWS: 5 percentage points.
     - SC/ST: 10 percentage points.
     - PwD: additional 5 percentage points.
@@ -85,7 +85,7 @@ def evaluate_candidate_qualification(
             failure_reasons=failure_reasons,
         )
 
-    # Rule 8 – Minimum attempts (inclusive boundary at exactly 10.00%).
+    # BR-08 – Minimum attempts (inclusive boundary at exactly 10.00%).
     if total_questions > 0:
         attempt_pct = (Decimal(attempted_questions) / Decimal(total_questions)) * Decimal("100.00")
     else:
@@ -97,7 +97,7 @@ def evaluate_candidate_qualification(
             f"({attempt_pct:.2f}%), required >= 10.00%"
         )
 
-    # Rule 3 – Sectional cut-offs (with category relaxation).
+    # BR-03 – Sectional cut-offs (with category relaxation).
     relaxation_pp = get_category_relaxation_percentage(category, is_pwd)
     sectional_qualifications = []
     all_sec_qualified = True

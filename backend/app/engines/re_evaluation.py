@@ -1,4 +1,4 @@
-"""Re-Evaluation Engine (Rule 11)."""
+"""Re-Evaluation Engine (BR-11)."""
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -25,7 +25,7 @@ def check_and_execute_re_evaluation(
     initiating_admin: str
 ) -> ReEvaluationResult:
     """
-    Rule 11 – Re-evaluation:
+    BR-11 – Re-evaluation:
     - Allow only ONE re-evaluation per candidate.
     - Increment result version.
     - Preserve previous result and audit trail.
@@ -33,7 +33,7 @@ def check_and_execute_re_evaluation(
     """
     if has_prior_completed_request:
         raise ReEvaluationError(
-            f"Rule 11 Violation: Candidate '{candidate_id}' has already undergone re-evaluation. A second re-evaluation attempt is strictly prohibited."
+            f"BR-11 Violation: Candidate '{candidate_id}' has already undergone re-evaluation. A second re-evaluation attempt is strictly prohibited."
         )
 
     new_version = current_version + 1

@@ -77,7 +77,7 @@ def test_minimal_process_reevaluate_and_export():
         assert r_re1.status == 200
         assert re1_data["re_evaluation"]["new_version"] == 2
 
-        # 4. Duplicate re-evaluation (Rule 11 must reject)
+        # 4. Duplicate re-evaluation (BR-11 must reject)
         conn.request(
             "POST",
             "/api/minimal/re-evaluate",
@@ -87,7 +87,7 @@ def test_minimal_process_reevaluate_and_export():
         r_re2 = conn.getresponse()
         re2_data = json.loads(r_re2.read().decode("utf-8"))
         assert r_re2.status == 400
-        assert "Rule 11" in re2_data["error"]
+        assert "BR-11" in re2_data["error"]
 
         # 5. Export JSON and CSV
         conn.request("GET", "/api/minimal/export?format=json")
